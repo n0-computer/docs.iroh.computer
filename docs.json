@@ -68,7 +68,8 @@
               "connecting/dht-address-lookup",
               "connecting/local-address-lookup",
               "connecting/gossip",
-              "connecting/endpoint-hooks"
+              "connecting/endpoint-hooks",
+              "connecting/atproto"
             ]
           },
           {

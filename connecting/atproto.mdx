@@ -1,0 +1,97 @@
+---
+title: "AT Protocol + iroh"
+description: "Use AT Protocol identities to discover iroh peers and iroh to connect to them."
+---
+
+[AT Protocol](https://atproto.com/guides/identity) (atproto) gives an application a durable identity for a **person**. Iroh
+gives each of that person's **devices** an `EndpointId` and an encrypted connection.
+The recommended integration is to publish a binding between the two in the person's
+[atproto repository](https://atproto.com/guides/data-repos), then dial the device by its `EndpointId`. Keep iroh's
+[address lookup](/concepts/address-lookup) responsible for finding the device's
+current relay or network address.
+
+This is an application architecture, not a built-in iroh address lookup service.
+The community draft [*Using AT Protocol Identity and Discovery for Iroh P2P
+Applications*](https://mfzx.net/drafts/iroh-with-atp) proposes an interoperable
+device attestation and discovery convention. Its record namespace and lifecycle
+details are still open; treat the draft as a proposal, not an implemented standard.
+
+## What each identifier means
+
+| Identifier | Role |
+| --- | --- |
+| Atproto DID | Stable account identity. Resolve a handle to a DID, then use the DID when storing or comparing users. |
+| Iroh `EndpointId` | Public key for one endpoint, usually one device or installation. An iroh connection authenticates this key. |
+| Relay URL or direct address | Current dialing information. Iroh's address lookup can resolve this from an `EndpointId`; it may change without changing the account or endpoint identity. |
+
+Give each device its own persistent iroh key, so it keeps the same `EndpointId`
+across restarts. Keep the device's secret key on that device. A person can publish
+several device bindings under one atproto DID, and can remove one without changing
+their account identity. See [persistent endpoint identity](/connecting/creating-endpoint#persistent-identity).
+
+The draft describes encoding an Ed25519 `EndpointId` as a `did:key` for use in an
+atproto record. That encoding represents the **device key**; it does not replace
+the person's atproto DID or require both systems to share a private key.
+
+## Recommended connection flow
+
+1. **Publish a device binding.** After the person authorizes the application to
+   write to their atproto repository, publish an application-specific record
+   naming their DID, the device's `EndpointId`, and the application protocol(s)
+   that device accepts. Have the device sign the binding too. The signature
+   should cover the account DID and protocol scope, so another account cannot
+   reuse the device's proof as its own. The [draft](https://mfzx.net/drafts/iroh-with-atp#section4-device-attestation)
+   proposes a Lexicon record and a specific proof encoding; coordinate on a
+   shared schema before claiming interoperability with other apps.
+2. **Discover candidate peers.** Start with DIDs obtained from an invitation,
+   an application directory, or an atproto social graph. Read each candidate's
+   current device records from the PDS resolved through that DID. An index can
+   help find candidates, but its cached records should not decide who is
+   authorized. A follow can help find someone; it does not grant them access to
+   your app.
+3. **Verify the binding.** Confirm that the record belongs to the claimed DID's
+   repository, that the device proof verifies against the claimed endpoint key,
+   and that the record covers the protocol you intend to use. If you need to
+   verify records independently of the PDS, validate the repository commit
+   against the current signing key in the DID document. Reject malformed or
+   removed bindings, and honor an expiry if your schema defines one. Apply your
+   application's consent and access rules before dialing or accepting
+   application data.
+4. **Connect with iroh.** Pass the verified `EndpointId` to
+   [`Endpoint::connect`](/connecting/dns-address-lookup#using-dns-address-lookup)
+   with your application's ALPN. With the default DNS/Pkarr lookup enabled, iroh
+   resolves current dialing information automatically. Confirm the connection's
+   remote endpoint identity matches the verified binding, then enforce your
+   application authorization rules on that connection.
+
+The atproto repository answers **which endpoints a person currently claims**.
+Iroh address lookup answers **how to reach a particular endpoint now**. Publishing
+an `EndpointId` in atproto avoids putting changing relay URLs or direct IP
+addresses in long-lived account records. If you already have fresh dialing
+information from a private channel, you can pass it to iroh as an
+[`EndpointAddr`](/concepts/endpoints#endpoint-addresses).
+
+## Trust and lifecycle
+
+An authenticated iroh connection proves possession of the endpoint key. A valid
+device binding associates that key with an atproto account at the time you checked
+the account's repository. Neither fact alone decides whether the person may use
+your application; an ALPN only selects a protocol. Make the access decision with
+your own permissions and, where needed, an explicit user approval. For sensitive
+uses, offer a way to compare device keys out of band.
+
+When a device is removed, delete its binding and stop accepting it in the
+application. Recheck bindings when reconnecting, limit how long you cache them,
+and end existing sessions when revocation must take effect immediately. A stolen
+device key remains able to authenticate as that iroh endpoint until the
+application rejects it.
+
+Atproto repositories are public. A public device record reveals the account's
+association with that endpoint, even if it contains no IP address. For private
+groups or hidden device lists, distribute the binding through an access-controlled
+channel instead of a public repo record. You can still use the same iroh endpoint
+and address lookup flow.
+
+Once connected, use the iroh [protocol](/concepts/protocols) that fits your app.
+Atproto can continue to hold public identity and discovery records while iroh
+carries live messages, sync, or blobs.
