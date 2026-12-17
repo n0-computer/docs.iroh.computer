@@ -320,18 +320,14 @@ If you have a specific need around key types, [open an issue](https://github.com
 
 ## Is iroh post-quantum-secure?
 
-No.
-Iroh uses Ed25519 for signing and X25519/P-256 for ECDH.
-These algorithms are not post-quantum-secure.
-Adopting the current best post-quantum-secure algorithm, for example Xyber, would incur a very significant network overhead:
-A Xyber public key is 37x larger than an Ed25519 public key.
-This has implications for connection establishment speed:
-For example, the initial handshake for a connection wouldn't fit into a normal UDP packet anymore.
-It also means DNS packets used for DNS address lookup at the moment might get fragmented, etc.
-It would also mean Endpoint IDs would be exactly 37x as big.
-To support post-quantum-cryptography, we would need to trade off usability with the risk should a sufficiently powerful quantum computers would become real.
-We believe it is much more important to serve existing use cases efficiently, so they have encryption *today*.
-We fully believe the work on post-quantum-cryptography is good and important and follow developments closely.
+Yes and no.
+There's a lot of things moving in this respect recently.
+The short answer is: Since iroh 1.7, iroh's *encryption* is post-quantum-protected against [harvest-now-decrypt-later](https://en.wikipedia.org/wiki/Harvest_now,_decrypt_later) attacks *by default* via `X25519MLKEM768`. This is what people mean when they say "more than 70% of web traffic is post-quantum secure".
+However, until at least iroh 2.0, iroh is not secure against a (for now theoretical) cryptographically-relevant quantum computer existing. For that, iroh's authentication mechanism (the iroh `EndpointId`) would need to move away from Ed25519.
+
+See also:
+- [the 1.7.0 blog post](https://www.iroh.computer/blog/iroh-1-7-0)
+- the earlier [NSA and PQC blog post](https://www.iroh.computer/blog/iroh-the-nsa-and-pqc), although it should be noted the NSA press release is more about moving away from 256-bit ECC than about PQC.
 
 ## Does this punch holes in my firewall?
 
